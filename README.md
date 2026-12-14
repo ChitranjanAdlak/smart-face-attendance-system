@@ -78,8 +78,8 @@ An enterprise-grade AI Face Recognition Attendance Management System built with 
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-repo-url>
-cd <repo-folder>
+git clone https://github.com/ChitranjanAdlak/smart-face-attendance-system.git
+cd smart-face-attendance-system
 ```
 
 ### 2. Create Virtual Environment & Install Dependencies
