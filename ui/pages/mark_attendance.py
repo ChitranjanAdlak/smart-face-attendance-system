@@ -24,6 +24,10 @@ from app.services.face_recognition.employee.employee_service import (
     get_registered_employees,
 )
 from app.services.face_recognition.face_engine import FaceEngine
+from app.services.face_recognition.liveness import (
+    MultiFrameLivenessTracker,
+    assess_frame_liveness,
+)
 from ui.components import (
     format_time_value,
     init_page,
@@ -44,6 +48,7 @@ SETTINGS_FILE = PROJECT_ROOT / "app_settings.json"
 DEFAULT_THRESHOLD = 0.60
 DEFAULT_CAMERA_INDEX = 0
 DEFAULT_AUTO_MARK = True
+DEFAULT_LIVENESS_ENABLED = True
 
 
 def load_recognition_defaults():
@@ -51,6 +56,7 @@ def load_recognition_defaults():
     threshold = DEFAULT_THRESHOLD
     camera_index = DEFAULT_CAMERA_INDEX
     auto_mark = DEFAULT_AUTO_MARK
+    liveness_enabled = DEFAULT_LIVENESS_ENABLED
 
     if SETTINGS_FILE.exists():
         try:
@@ -59,10 +65,11 @@ def load_recognition_defaults():
             threshold = float(data.get("similarity_threshold", DEFAULT_THRESHOLD))
             camera_index = int(data.get("camera_index", DEFAULT_CAMERA_INDEX))
             auto_mark = bool(data.get("auto_mark", DEFAULT_AUTO_MARK))
+            liveness_enabled = bool(data.get("liveness_enabled", DEFAULT_LIVENESS_ENABLED))
         except Exception:
             pass
 
-    return threshold, camera_index, auto_mark
+    return threshold, camera_index, auto_mark, liveness_enabled
 
 
 @st.cache_resource(show_spinner="Preparing face recognition engine...")
@@ -78,13 +85,40 @@ def recognize_and_annotate(
     auto_mark,
     attendance_mode,
     session_handled_ids,
+    liveness_enabled: bool = True,
+    liveness_tracker: MultiFrameLivenessTracker = None,
 ):
-    """Detect faces, match against active registered employees, and mark In/Out."""
+    """Detect faces, run anti-spoofing liveness check, match embeddings, and mark In/Out."""
     annotated = frame_bgr.copy()
     faces = face_engine.get_faces(annotated)
     results = []
 
     for face in faces:
+        x1, y1, x2, y2 = map(int, face.bbox)
+
+        if liveness_enabled:
+            frame_live, live_score, live_reason = assess_frame_liveness(frame_bgr, face)
+            if not frame_live:
+                cv2.rectangle(annotated, (x1, y1), (x2, y2), (11, 158, 245), 2)
+                cv2.putText(
+                    annotated,
+                    "Liveness Check Failed",
+                    (x1, max(y1 - 10, 25)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (11, 158, 245),
+                    2,
+                )
+                results.append({
+                    "Employee ID": "-",
+                    "Employee Name": "Liveness Blocked",
+                    "Confidence": f"{live_score * 100:.0f}%",
+                    "Action": "liveness_failed",
+                    "Status": "Spoof / Low Quality",
+                    "Message": live_reason,
+                })
+                continue
+
         live_embedding = face_engine.get_embedding(face)
 
         best_match = None
@@ -102,9 +136,30 @@ def recognize_and_annotate(
                 best_match = data["name"]
                 matched_id = employee_id
 
-        x1, y1, x2, y2 = map(int, face.bbox)
-
         if best_similarity >= threshold and matched_id is not None:
+            if liveness_enabled and liveness_tracker is not None:
+                multi_ok, multi_msg = liveness_tracker.update(matched_id, face)
+                if not multi_ok:
+                    cv2.rectangle(annotated, (x1, y1), (x2, y2), (212, 182, 6), 2)
+                    cv2.putText(
+                        annotated,
+                        f"{best_match} (Verifying...)",
+                        (x1, max(y1 - 10, 25)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.65,
+                        (212, 182, 6),
+                        2,
+                    )
+                    results.append({
+                        "Employee ID": matched_id,
+                        "Employee Name": best_match,
+                        "Confidence": f"{best_similarity * 100:.1f}%",
+                        "Action": "verifying_liveness",
+                        "Status": "Verifying Liveness",
+                        "Message": multi_msg,
+                    })
+                    continue
+
             label = f"{best_match} ({best_similarity:.2f})"
             color = (16, 185, 129)
             action = "recognized"
@@ -170,7 +225,7 @@ render_page_header(
     image_path=BG_IMAGE,
 )
 
-threshold, camera_index, auto_mark = load_recognition_defaults()
+threshold, camera_index, auto_mark, liveness_enabled = load_recognition_defaults()
 employees = get_registered_employees()
 
 if not employees:
@@ -287,6 +342,7 @@ with tab_snapshot:
                     auto_mark,
                     attendance_mode,
                     session_handled,
+                    liveness_enabled=liveness_enabled,
                 )
 
                 if not results:
@@ -308,6 +364,8 @@ with tab_snapshot:
                             st.info(f"ℹ️ **{item['Employee Name']}**: {item['Message']}")
                         elif act == "not_checked_in":
                             st.warning(f"⚠️ **{item['Employee Name']}**: {item['Message']}")
+                        elif act == "liveness_failed":
+                            st.warning(f"🛡️ Liveness Check: {item['Message']}")
                         else:
                             st.error(
                                 "❌ Face not recognized. Please align your face clearly or register first."
@@ -346,6 +404,7 @@ with tab_live:
         face_engine = get_face_engine()
         camera = cv2.VideoCapture(camera_index)
         live_handled = {}
+        liveness_tracker = MultiFrameLivenessTracker(min_frames=3)
 
         if not camera.isOpened():
             st.error(
@@ -368,6 +427,8 @@ with tab_live:
                         auto_mark,
                         attendance_mode,
                         live_handled,
+                        liveness_enabled=liveness_enabled,
+                        liveness_tracker=liveness_tracker,
                     )
                     frame_placeholder.image(annotated_rgb, width="stretch")
 

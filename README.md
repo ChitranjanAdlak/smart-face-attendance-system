@@ -8,6 +8,7 @@ An enterprise-grade AI Face Recognition Attendance Management System built with 
 
 - **Kiosk Mode Attendance (`Mark Attendance`)**
   - Password-free employee check-in and check-out via browser snapshot or live webcam stream.
+  - Built-in **Anti-Spoofing Liveness Check** (sharpness, texture, glare rejection, and multi-frame live webcam presence verification).
   - Supports **Auto (In/Out)** with configurable cooldown, **Check-In Only**, and **Check-Out Only** modes.
   - Automatically calculates **On Time / Late** punctuality status and **Working Hours**.
 - **Step-by-Step Face Enrollment (`Add New Employee`)**
@@ -48,12 +49,15 @@ An enterprise-grade AI Face Recognition Attendance Management System built with 
 │       ├── attendance_service.py   # Check-In/Out, working hours, punctuality
 │       └── face_recognition/
 │           ├── face_engine.py      # InsightFace model wrapper
+│           ├── liveness.py         # Anti-spoofing & multi-frame liveness
 │           └── employee/
 │               ├── employee_service.py  # Enrollment, duplicate checks, CRUD
 │               ├── recognition.py       # CLI webcam recognition
 │               └── registration.py      # CLI webcam registration
 ├── database/
 │   └── schema.sql                  # MySQL database & table definitions
+├── scripts/                        # CLI helper & manual hardware check scripts
+├── tests/                          # Automated unit & smoke tests
 ├── ui/
 │   ├── assets/                     # Dark-navy biometric background artwork
 │   ├── components/                 # Theme CSS, SVG icons, auth, shared cards

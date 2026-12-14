@@ -37,6 +37,7 @@ DEFAULT_SETTINGS = {
     "det_size": 320,
     "shift_start_time": "09:30",
     "checkout_cooldown_minutes": 5,
+    "liveness_enabled": True,
 }
 
 
@@ -100,6 +101,12 @@ with st.form("settings_form"):
             value=bool(current_settings["auto_mark"]),
         )
 
+        liveness_enabled = st.checkbox(
+            "Enable Anti-Spoofing Liveness Check",
+            value=bool(current_settings.get("liveness_enabled", True)),
+            help="Rejects blurry/glare photos and requires live multi-frame presence on webcam.",
+        )
+
         shift_start_input = st.time_input(
             "Shift Start Time (Late Cutoff)",
             value=_parse_time_str(current_settings.get("shift_start_time", "09:30")),
@@ -152,6 +159,7 @@ if submitted:
         "det_size": int(det_size),
         "shift_start_time": shift_start_input.strftime("%H:%M"),
         "checkout_cooldown_minutes": int(cooldown_minutes),
+        "liveness_enabled": bool(liveness_enabled),
     })
     st.cache_resource.clear()
     st.success("Settings saved successfully! Recognition engine cache refreshed.")
