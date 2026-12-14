@@ -1,0 +1,23 @@
+# Secrets & Local Configuration
+.env
+app_settings.json
+
+# Python / Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Biometric Embeddings & Local Data
+face_data/embeddings/*.npy
+employee_*_embeddings.npy
+
+# Logs & OS Files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
