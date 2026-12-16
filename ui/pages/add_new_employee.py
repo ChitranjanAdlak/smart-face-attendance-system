@@ -12,6 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.services.face_recognition.camera_utils import decode_image_bytes_safe
 from app.services.face_recognition.employee.employee_service import EmployeeService
 from ui.components import (
     init_page,
@@ -35,6 +36,13 @@ SAMPLE_HINTS = [
 @st.cache_resource(show_spinner="Loading face registration model...")
 def get_employee_service():
     return EmployeeService()
+
+
+def _safe_get_employee_service():
+    try:
+        return get_employee_service(), None
+    except Exception as exc:
+        return None, str(exc)
 
 
 def _init_registration_state():
@@ -204,8 +212,7 @@ if captured_count < TOTAL_SAMPLES:
             )
 
     if photo is not None:
-        image_bytes = np.asarray(bytearray(photo.getvalue()), dtype=np.uint8)
-        frame = cv2.imdecode(image_bytes, cv2.IMREAD_COLOR)
+        frame = decode_image_bytes_safe(photo.getvalue())
 
         if frame is None:
             st.session_state.reg_feedback = (
@@ -215,7 +222,10 @@ if captured_count < TOTAL_SAMPLES:
             st.session_state.reg_cam_attempt += 1
             st.rerun()
         else:
-            service = get_employee_service()
+            service, service_err = _safe_get_employee_service()
+            if service is None:
+                st.error(f"Face recognition hardware/model unavailable: {service_err}")
+                st.stop()
             embedding = service.capture_employee_face(frame)
 
             if embedding is None:
@@ -281,21 +291,24 @@ else:
         if not cleaned_name:
             st.error("Please enter the employee's full name before saving.")
         else:
-            service = get_employee_service()
-            try:
-                employee_id = service.save_employee_embeddings(
-                    cleaned_name,
-                    st.session_state.reg_embeddings,
-                    department=employee_dept,
-                    designation=employee_desig,
-                    email=employee_email,
-                )
-                st.session_state.reg_completed_info = (cleaned_name, employee_id)
-                st.balloons()
-            except ValueError as error:
-                st.error(str(error))
-            except Exception as error:
-                st.error(f"Database Error: {error}")
+            service, service_err = _safe_get_employee_service()
+            if service is None:
+                st.error(f"Face recognition hardware/model unavailable: {service_err}")
+            else:
+                try:
+                    employee_id = service.save_employee_embeddings(
+                        cleaned_name,
+                        st.session_state.reg_embeddings,
+                        department=employee_dept,
+                        designation=employee_desig,
+                        email=employee_email,
+                    )
+                    st.session_state.reg_completed_info = (cleaned_name, employee_id)
+                    st.balloons()
+                except ValueError as error:
+                    st.error(str(error))
+                except Exception as error:
+                    st.error(f"Database Error: {error}")
 
     if st.session_state.reg_completed_info:
         saved_name, saved_id = st.session_state.reg_completed_info

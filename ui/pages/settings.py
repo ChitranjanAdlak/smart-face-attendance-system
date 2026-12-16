@@ -15,6 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.database.connection import get_connection
+from app.services.face_recognition.camera_utils import probe_available_cameras
 from app.services.face_recognition.employee.employee_service import (
     get_all_employees,
 )
@@ -198,6 +199,26 @@ if st.button("🔌 Test Database Connection", type="primary"):
         finally:
             cursor.close()
             connection.close()
+
+st.divider()
+render_section_header(
+    "Camera Hardware Diagnostics",
+    "Scan connected USB/built-in cameras without crashing when hardware is unplugged",
+    icon="camera",
+    accent="blue",
+)
+
+if st.button("🎥 Scan Connected Local Cameras", key="scan_local_cameras"):
+    with st.spinner("Probing local camera hardware..."):
+        detected_cameras = probe_available_cameras(max_probe=5)
+    if detected_cameras:
+        st.success(f"Detected {len(detected_cameras)} working local camera device(s).")
+        st.dataframe(pd.DataFrame(detected_cameras), width="stretch", hide_index=True)
+    else:
+        st.info(
+            "No local hardware webcam detected on this host. "
+            "Browser / Phone camera mode will still work seamlessly."
+        )
 
 st.divider()
 render_section_header(

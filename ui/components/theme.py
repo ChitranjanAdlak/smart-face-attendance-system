@@ -735,17 +735,45 @@ hr, [data-testid="stDivider"] {{
     50% {{ opacity: 1; r: 3.4; }}
 }}
 
+@keyframes sasFaceFloat3D {{
+    0%, 100% {{
+        transform: perspective(680px) rotateY(-12deg) rotateX(6deg) translateY(0px);
+    }}
+    50% {{
+        transform: perspective(680px) rotateY(12deg) rotateX(-5deg) translateY(-4px);
+    }}
+}}
+
+@keyframes sasOrbit3D {{
+    0% {{ transform: rotateX(68deg) rotateZ(0deg); }}
+    100% {{ transform: rotateX(68deg) rotateZ(360deg); }}
+}}
+
 .sas-scanner-hud {{
     position: relative;
     z-index: 2;
-    width: 280px;
-    background: rgba(11, 17, 32, 0.86);
-    border: 1px solid rgba(6, 182, 212, 0.42);
-    border-radius: 14px;
-    padding: 0.72rem 0.85rem;
-    box-shadow: 0 0 28px rgba(6, 182, 212, 0.18), inset 0 0 18px rgba(59, 130, 246, 0.1);
-    backdrop-filter: blur(10px);
+    width: 100%;
+    max-width: 320px;
+    margin: 0 auto 0.5rem auto;
+    background: linear-gradient(155deg, rgba(15, 23, 42, 0.94) 0%, rgba(17, 24, 39, 0.88) 100%);
+    border: 1px solid rgba(6, 182, 212, 0.48);
+    border-radius: 16px;
+    padding: 0.78rem 0.9rem;
+    box-shadow:
+        0 14px 32px rgba(2, 6, 23, 0.65),
+        0 0 28px rgba(6, 182, 212, 0.22),
+        inset 0 1px 0 rgba(103, 232, 249, 0.22);
+    backdrop-filter: blur(12px);
     flex-shrink: 0;
+    transition: var(--sas-transition);
+}}
+
+.sas-scanner-hud:hover {{
+    border-color: rgba(34, 211, 238, 0.85);
+    box-shadow:
+        0 18px 36px rgba(2, 6, 23, 0.75),
+        0 0 34px rgba(6, 182, 212, 0.36);
+    transform: translateY(-2px);
 }}
 
 .sas-hud-header {{
@@ -776,23 +804,42 @@ hr, [data-testid="stDivider"] {{
 
 .sas-hud-viewport {{
     position: relative;
-    height: 112px;
-    border-radius: 10px;
-    background: radial-gradient(circle at center, rgba(6, 182, 212, 0.14) 0%, rgba(15, 23, 42, 0.92) 75%);
-    border: 1px solid rgba(38, 52, 73, 0.9);
+    height: 126px;
+    border-radius: 12px;
+    background: radial-gradient(circle at 50% 42%, rgba(6, 182, 212, 0.22) 0%, rgba(15, 23, 42, 0.95) 75%);
+    border: 1px solid rgba(38, 52, 73, 0.95);
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
+    perspective: 700px;
 }}
 
 .sas-hud-ring {{
     position: absolute;
-    width: 94px;
-    height: 94px;
+    width: 102px;
+    height: 102px;
     border-radius: 999px;
-    border: 1.5px dashed rgba(6, 182, 212, 0.45);
+    border: 1.5px dashed rgba(6, 182, 212, 0.5);
     animation: sasHudSpin 14s linear infinite;
+}}
+
+.sas-hud-orbit-3d {{
+    position: absolute;
+    width: 118px;
+    height: 118px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(59, 130, 246, 0.55);
+    box-shadow: 0 0 14px rgba(59, 130, 246, 0.32);
+    animation: sasOrbit3D 6s linear infinite;
+}}
+
+.sas-face-3d-stage {{
+    position: relative;
+    z-index: 2;
+    transform-style: preserve-3d;
+    animation: sasFaceFloat3D 4.5s ease-in-out infinite;
+    filter: drop-shadow(0 8px 16px rgba(6, 182, 212, 0.38));
 }}
 
 .sas-hud-scanline {{
@@ -800,6 +847,7 @@ hr, [data-testid="stDivider"] {{
     left: 10%;
     right: 10%;
     height: 2px;
+    z-index: 3;
     background: linear-gradient(90deg, transparent 0%, #06B6D4 35%, #67E8F9 50%, #06B6D4 65%, transparent 100%);
     box-shadow: 0 0 12px rgba(6, 182, 212, 0.9);
     animation: sasScanSweep 2.6s ease-in-out infinite;
@@ -823,29 +871,30 @@ hr, [data-testid="stDivider"] {{
     font-weight: 700;
 }}
 
-/* Responsive Adjustments */
+/* Responsive Adjustments (Tablet & Mobile Phones) */
 @media (max-width: 992px) {{
     [data-testid="stMainBlockContainer"],
     .block-container {{
-        padding-left: 1.1rem !important;
-        padding-right: 1.1rem !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        padding-top: 1.15rem !important;
     }}
 
     .sas-page-header {{
-        padding: 1rem 1.1rem;
+        padding: 1rem 1.05rem;
     }}
 
     .sas-page-title {{
-        font-size: 1.25rem;
+        font-size: 1.24rem;
     }}
 
     .sas-hero-banner {{
-        padding: 1.45rem 1.25rem;
-        min-height: 132px;
+        padding: 1.3rem 1.15rem;
+        min-height: 120px;
     }}
 
     .sas-hero-title {{
-        font-size: 1.5rem;
+        font-size: 1.45rem;
     }}
 
     .sas-metric-value {{
@@ -853,7 +902,43 @@ hr, [data-testid="stDivider"] {{
     }}
 }}
 
+@media (max-width: 768px) {{
+    .stApp, [data-testid="stAppViewContainer"] {{
+        background-attachment: scroll !important;
+    }}
+
+    [data-testid="stTabs"] [role="tablist"] {{
+        flex-wrap: wrap !important;
+        gap: 0.35rem !important;
+    }}
+
+    [data-testid="stTabs"] button[role="tab"] {{
+        padding: 0.55rem 0.8rem !important;
+        font-size: 0.84rem !important;
+        min-height: 42px !important;
+    }}
+
+    [data-testid="stButton"] button,
+    [data-testid="stFormSubmitButton"] button {{
+        min-height: 44px !important;
+        font-size: 0.92rem !important;
+    }}
+
+    [data-testid="stCameraInput"] video,
+    [data-testid="stCameraInput"] img {{
+        max-height: 60vh !important;
+        width: 100% !important;
+        object-fit: cover !important;
+    }}
+}}
+
 @media (max-width: 640px) {{
+    [data-testid="stMainBlockContainer"],
+    .block-container {{
+        padding-left: 0.72rem !important;
+        padding-right: 0.72rem !important;
+    }}
+
     [data-testid="stHorizontalBlock"] {{
         flex-direction: column !important;
         gap: 0.75rem !important;
@@ -865,6 +950,27 @@ hr, [data-testid="stDivider"] {{
     }}
 
     .sas-page-header {{
+        flex-direction: column;
+        align-items: flex-start;
+    }}
+
+    .sas-hero-banner {{
+        padding: 1.1rem 1rem;
+    }}
+
+    .sas-hero-title {{
+        font-size: 1.28rem;
+    }}
+
+    .sas-hero-subtitle {{
+        font-size: 0.86rem;
+    }}
+
+    .sas-scanner-hud {{
+        max-width: 100%;
+    }}
+
+    .sas-camera-panel {{
         flex-direction: column;
         align-items: flex-start;
     }}
@@ -924,7 +1030,7 @@ def init_page(
         page_title=f"{page_title} | Smart Face Attendance System",
         page_icon=page_icon,
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="auto",
     )
     inject_global_css()
 

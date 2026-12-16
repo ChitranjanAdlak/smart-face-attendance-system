@@ -25,6 +25,7 @@ from ui.components import (
     format_time_value,
     init_page,
     render_hero_banner,
+    render_interactive_3d_face_trigger,
     render_metric_row,
     render_section_header,
     style_plotly_chart,
@@ -32,16 +33,20 @@ from ui.components import (
 
 HERO_IMAGE = init_page("Dashboard", page_icon="📊", bg_image="dashboard_hero.jpg")
 
-render_hero_banner(
-    title="Smart Face Attendance System",
-    subtitle="Real-time workforce facial recognition, automated attendance tracking, and daily analytics",
-    image_path=HERO_IMAGE,
-    kicker="Enterprise Biometric Suite",
-    badge=f"Live • {date.today().strftime('%d %b %Y')}",
-    icon="scan_face",
-    accent="cyan",
-    show_live_hud=True,
-)
+hero_left, hero_right = st.columns([2.35, 1], vertical_alignment="center")
+with hero_left:
+    render_hero_banner(
+        title="Smart Face Attendance System",
+        subtitle="Real-time workforce facial recognition, automated attendance tracking, and daily analytics",
+        image_path=HERO_IMAGE,
+        kicker="Enterprise Biometric Suite",
+        badge=f"Live • {date.today().strftime('%d %b %Y')}",
+        icon="scan_face",
+        accent="cyan",
+        show_live_hud=False,
+    )
+with hero_right:
+    render_interactive_3d_face_trigger(key_prefix="dashboard_top")
 
 employees = get_all_employees()
 today_attendance = get_daily_attendance(date.today())

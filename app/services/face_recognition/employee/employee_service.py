@@ -497,6 +497,121 @@ def delete_employee(employee_id: int) -> tuple[bool, str]:
         connection.close()
 
 
+def _parse_employee_id_candidate(identifier: str):
+    """Extract numeric employee ID from inputs like '1', '001', 'EMP001', or 'EMP-1'."""
+    cleaned = (identifier or "").strip()
+    if not cleaned:
+        return None
+    if cleaned.isdigit():
+        return int(cleaned)
+    upper = cleaned.upper()
+    if upper.startswith("EMP"):
+        suffix = upper[3:].lstrip("-_ ")
+        if suffix.isdigit():
+            return int(suffix)
+    return None
+
+
+def resolve_employee_for_attendance(
+    identifier: str,
+    registered_employees: dict = None,
+    all_employees: list = None,
+) -> dict:
+    """
+    Validate an Employee ID or Name before opening the attendance camera.
+
+    Returns a dict with `status` in:
+    'empty', 'found', 'ambiguous', 'inactive', 'not_found'.
+    """
+    cleaned = (identifier or "").strip()
+    if not cleaned:
+        return {
+            "status": "empty",
+            "message": "Please enter your Employee ID or Name first.",
+        }
+
+    if registered_employees is None:
+        registered_employees = get_registered_employees(include_inactive=False)
+
+    parsed_id = _parse_employee_id_candidate(cleaned)
+    if parsed_id is not None and parsed_id in registered_employees:
+        emp_data = registered_employees[parsed_id]
+        return {
+            "status": "found",
+            "employee_id": parsed_id,
+            "employee_name": emp_data["name"],
+            "data": emp_data,
+            "message": f"Employee verified: {emp_data['name']} (ID: {parsed_id})",
+        }
+
+    query_lower = cleaned.lower()
+    exact_matches = [
+        (emp_id, data)
+        for emp_id, data in registered_employees.items()
+        if str(data.get("name", "")).strip().lower() == query_lower
+    ]
+    if len(exact_matches) == 1:
+        emp_id, emp_data = exact_matches[0]
+        return {
+            "status": "found",
+            "employee_id": emp_id,
+            "employee_name": emp_data["name"],
+            "data": emp_data,
+            "message": f"Employee verified: {emp_data['name']} (ID: {emp_id})",
+        }
+    if len(exact_matches) > 1:
+        return {
+            "status": "ambiguous",
+            "matches": [
+                {"employee_id": eid, "employee_name": d["name"]}
+                for eid, d in exact_matches
+            ],
+            "message": "Multiple employees share this name. Please enter your Employee ID.",
+        }
+
+    partial_matches = [
+        (emp_id, data)
+        for emp_id, data in registered_employees.items()
+        if query_lower in str(data.get("name", "")).strip().lower()
+    ]
+    if len(partial_matches) == 1:
+        emp_id, emp_data = partial_matches[0]
+        return {
+            "status": "found",
+            "employee_id": emp_id,
+            "employee_name": emp_data["name"],
+            "data": emp_data,
+            "message": f"Employee verified: {emp_data['name']} (ID: {emp_id})",
+        }
+    if len(partial_matches) > 1:
+        return {
+            "status": "ambiguous",
+            "matches": [
+                {"employee_id": eid, "employee_name": d["name"]}
+                for eid, d in partial_matches
+            ],
+            "message": "Multiple employees matched. Please choose or enter the exact Employee ID.",
+        }
+
+    if all_employees is None:
+        all_employees = get_all_employees()
+
+    for emp in all_employees:
+        emp_id = emp.get("employee_id")
+        emp_name = str(emp.get("employee_name", "")).strip().lower()
+        if (parsed_id is not None and emp_id == parsed_id) or emp_name == query_lower:
+            if emp.get("is_active") == 0:
+                return {
+                    "status": "inactive",
+                    "message": "Employee is inactive. Please add or activate employee first.",
+                }
+
+    return {
+        "status": "not_found",
+        "message": "Please add employee",
+    }
+
+
 if __name__ == "__main__":
     employees = search_employee("chitranjan")
     if employees:

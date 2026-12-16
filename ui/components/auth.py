@@ -5,7 +5,11 @@ import os
 import streamlit as st
 
 from app.database.connection import _load_env_file
-from ui.components.cards import render_page_header, render_section_header
+from ui.components.cards import (
+    render_interactive_3d_face_trigger,
+    render_page_header,
+    render_section_header,
+)
 
 
 def get_admin_credentials() -> tuple[str, str]:
@@ -40,13 +44,17 @@ def require_admin_access() -> bool:
     if is_admin_authenticated():
         return True
 
-    render_page_header(
-        title="Admin Authentication Required",
-        subtitle="Sign in to access Dashboard, Employee Management, Reports, and Settings",
-        icon="scan_face",
-        badge="Protected Workspace",
-        accent="blue",
-    )
+    top_left, top_right = st.columns([2.35, 1], vertical_alignment="center")
+    with top_left:
+        render_page_header(
+            title="Admin Authentication Required",
+            subtitle="Sign in to access Dashboard, Employee Management, Reports, and Settings",
+            icon="scan_face",
+            badge="Protected Workspace",
+            accent="blue",
+        )
+    with top_right:
+        render_interactive_3d_face_trigger(key_prefix="auth_top")
 
     col_left, col_center, col_right = st.columns([1, 1.6, 1])
 

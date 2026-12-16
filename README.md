@@ -131,6 +131,15 @@ Open `http://localhost:8501` in your browser.
 
 ---
 
+## Deploying to Streamlit Community Cloud
+
+1. Push your latest changes to GitHub (`main` branch).
+2. On [share.streamlit.io](https://share.streamlit.io/), create a new app pointing to `ChitranjanAdlak/smart-face-attendance-system`, branch `main`, and Main file path `ui/dashboard.py`.
+3. Add your cloud MySQL credentials and Admin password in **App Settings → Secrets** (same keys as `.env`: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`).
+4. `packages.txt` automatically installs Linux OpenCV system libraries, and browser/phone cameras work over HTTPS out of the box.
+
+---
+
 ## Security Notes
 
 - Never commit `.env`, `app_settings.json`, or biometric `.npy` files (already excluded in `.gitignore`).

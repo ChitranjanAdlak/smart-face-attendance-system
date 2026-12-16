@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #F8FAFC;
+    }
+    .cam-shell {
+      background: rgba(17, 24, 39, 0.92);
+      border: 1px solid rgba(6, 182, 212, 0.4);
+      border-radius: 14px;
+      padding: 12px;
+      box-shadow: 0 8px 28px rgba(2, 6, 23, 0.45);
+    }
+    .cam-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .cam-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #67E8F9;
+      background: rgba(6, 182, 212, 0.14);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10B981;
+      box-shadow: 0 0 8px #10B981;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    .dot.paused {
+      background: #F59E0B;
+      box-shadow: 0 0 8px #F59E0B;
+      animation: none;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+    .cam-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      background: rgba(30, 41, 59, 0.9);
+      color: #F8FAFC;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+      transition: all 0.18s ease;
+    }
+    button:hover {
+      border-color: #22D3EE;
+      background: rgba(6, 182, 212, 0.18);
+    }
+    button.primary {
+      background: linear-gradient(135deg, #3B82F6 0%, #06B6D4 100%);
+      border: none;
+    }
+    .viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 390px;
+      background: #0B1120;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #263449;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    video.rear {
+      transform: none;
+    }
+    .hud-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .face-ring {
+      width: min(54%, 210px);
+      aspect-ratio: 1 / 1;
+      border-radius: 50%;
+      border: 2px dashed rgba(34, 211, 238, 0.78);
+      box-shadow: 0 0 22px rgba(6, 182, 212, 0.25), inset 0 0 22px rgba(59, 130, 246, 0.18);
+    }
+    .status-bar {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #CBD5E1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .error-box {
+      padding: 16px;
+      text-align: center;
+      color: #FCA5A5;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    canvas { display: none; }
+  </style>
+</head>
+<body>
+  <div class="cam-shell">
+    <div class="cam-topbar">
+      <div class="cam-badge">
+        <span id="liveDot" class="dot"></span>
+        <span id="badgeText">LIVE CAMERA ACTIVE</span>
+      </div>
+      <div class="cam-controls">
+        <button id="flipBtn" type="button">🔄 Flip Camera</button>
+        <button id="captureBtn" class="primary" type="button">📸 Scan Now</button>
+      </div>
+    </div>
+    <div class="viewport">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="hud-overlay">
+        <div class="face-ring"></div>
+      </div>
+      <div id="errorBox" class="error-box" style="display:none;"></div>
+    </div>
+    <div class="status-bar">
+      <span id="statusText">Initializing live camera...</span>
+      <span id="frameInfo" style="color:#67E8F9;font-size:12px;">Auto-scan ready</span>
+    </div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const errorBox = document.getElementById("errorBox");
+    const statusText = document.getElementById("statusText");
+    const frameInfo = document.getElementById("frameInfo");
+    const liveDot = document.getElementById("liveDot");
+    const badgeText = document.getElementById("badgeText");
+    const flipBtn = document.getElementById("flipBtn");
+    const captureBtn = document.getElementById("captureBtn");
+
+    let stream = null;
+    let timerId = null;
+    let seq = 0;
+    let currentFacing = "user";
+    let config = { active: true, paused: false, intervalMs: 1200, statusText: "" };
+
+    function postToStreamlit(type, payload) {
+      window.parent.postMessage(
+        Object.assign({ isStreamlitMessage: true, type }, payload),
+        "*"
+      );
+    }
+
+    function updateHeight() {
+      const h = document.body.scrollHeight || 460;
+      postToStreamlit("streamlit:setFrameHeight", { height: h + 8 });
+    }
+
+    function stopCamera() {
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+    }
+
+    function emitFrame() {
+      if (!stream || !video.videoWidth || !video.videoHeight) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      seq += 1;
+      frameInfo.textContent = `Scan #${seq}`;
+      postToStreamlit("streamlit:setComponentValue", {
+        value: { image: dataUrl, seq, ts: Date.now() },
+        dataType: "json",
+      });
+    }
+
+    function startTimer() {
+      if (timerId) clearInterval(timerId);
+      if (!config.active || config.paused) return;
+      timerId = setInterval(() => {
+        if (config.active && !config.paused) {
+          emitFrame();
+        }
+      }, Math.max(700, config.intervalMs || 1200));
+    }
+
+    async function startCamera() {
+      stopCamera();
+      errorBox.style.display = "none";
+      video.style.display = "block";
+      video.classList.toggle("rear", currentFacing === "environment");
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        video.style.display = "none";
+        errorBox.style.display = "block";
+        errorBox.textContent =
+          "Browser camera API is unavailable here (requires HTTPS or localhost). Use Quick Photo or Local Webcam.";
+        updateHeight();
+        return;
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: currentFacing },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        statusText.textContent = config.statusText || "Look at the camera to mark attendance";
+        startTimer();
+      } catch (err) {
+        video.style.display = "none";
+        errorBox.style.display = "block";
+        errorBox.textContent =
+          "Camera could not open: " +
+          (err && err.message ? err.message : "Permission denied or no camera found") +
+          ". Please allow camera permission or switch mode.";
+      }
+      updateHeight();
+    }
+
+    flipBtn.addEventListener("click", () => {
+      currentFacing = currentFacing === "user" ? "environment" : "user";
+      startCamera();
+    });
+
+    captureBtn.addEventListener("click", () => {
+      emitFrame();
+    });
+
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || data.type !== "streamlit:render") return;
+
+      const args = data.args || {};
+      const wasActive = config.active;
+      config.active = args.active !== false;
+      config.paused = Boolean(args.paused);
+      config.intervalMs = Number(args.intervalMs || 1200);
+      config.statusText = args.statusText || "Look at the camera to mark attendance";
+
+      if (args.facingMode && !stream) {
+        currentFacing = args.facingMode;
+      }
+
+      statusText.textContent = config.statusText;
+      if (config.paused) {
+        liveDot.classList.add("paused");
+        badgeText.textContent = "VERIFICATION COMPLETE";
+        frameInfo.textContent = "Paused";
+      } else {
+        liveDot.classList.remove("paused");
+        badgeText.textContent = "LIVE CAMERA ACTIVE";
+      }
+
+      if (config.active && !stream) {
+        startCamera();
+      } else if (!config.active && wasActive) {
+        stopCamera();
+      } else {
+        startTimer();
+      }
+      updateHeight();
+    });
+
+    window.addEventListener("beforeunload", stopCamera);
+
+    postToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+    updateHeight();
+  </script>
+</body>
+</html>

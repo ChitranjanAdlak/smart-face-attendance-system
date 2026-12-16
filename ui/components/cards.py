@@ -74,33 +74,88 @@ def render_sidebar_branding() -> None:
 
 
 def _build_live_scanner_hud() -> str:
-    """Return animated SVG + CSS live biometric scanner HUD markup."""
+    """Return animated 3D holographic SVG + CSS live biometric scanner HUD markup."""
     return """
     <div class="sas-scanner-hud">
         <div class="sas-hud-header">
-            <span class="sas-hud-live"><span class="sas-live-dot"></span>LIVE FACE AI</span>
-            <span>60 FPS HUD</span>
+            <span class="sas-hud-live"><span class="sas-live-dot"></span>3D LIVE FACE AI</span>
+            <span>TOUCH TO SCAN</span>
         </div>
         <div class="sas-hud-viewport">
             <div class="sas-hud-ring"></div>
+            <div class="sas-hud-orbit-3d"></div>
             <div class="sas-hud-scanline"></div>
-            <svg width="96" height="96" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style="position:relative;z-index:2;">
-                <path d="M18 30V20H28M72 20H82V30M82 70V80H72M28 80H18V70" stroke="#3B82F6" stroke-width="2.2" stroke-linecap="round"/>
-                <path d="M50 24C37 24 29 35 29 49C29 64 38 76 50 76C62 76 71 64 71 49C71 35 63 24 50 24Z" stroke="#22D3EE" stroke-width="1.5" stroke-opacity="0.75"/>
-                <path d="M36 45H44M56 45H64M50 47V57M42 64C45 67 55 67 58 64" stroke="#67E8F9" stroke-width="1.4" stroke-linecap="round"/>
-                <circle class="sas-hud-node" cx="40" cy="45" r="2.4" fill="#10B981"/>
-                <circle class="sas-hud-node" cx="60" cy="45" r="2.4" fill="#10B981"/>
-                <circle class="sas-hud-node" cx="50" cy="57" r="2.4" fill="#22D3EE"/>
-                <circle class="sas-hud-node" cx="42" cy="64" r="2.1" fill="#3B82F6"/>
-                <circle class="sas-hud-node" cx="58" cy="64" r="2.1" fill="#3B82F6"/>
-            </svg>
+            <div class="sas-face-3d-stage">
+                <svg width="104" height="104" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <radialGradient id="face3dGlow" cx="38%" cy="32%" r="65%">
+                            <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.55"/>
+                            <stop offset="52%" stop-color="#06B6D4" stop-opacity="0.22"/>
+                            <stop offset="100%" stop-color="#0F172A" stop-opacity="0.9"/>
+                        </radialGradient>
+                        <linearGradient id="meshRim" x1="20" y1="15" x2="90" y2="95" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#67E8F9"/>
+                            <stop offset="50%" stop-color="#3B82F6"/>
+                            <stop offset="100%" stop-color="#22D3EE"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M18 32V20H30M80 20H92V32M92 78V90H80M30 90H18V78" stroke="#3B82F6" stroke-width="2.3" stroke-linecap="round"/>
+                    <ellipse cx="55" cy="55" rx="26" ry="32" fill="url(#face3dGlow)" stroke="url(#meshRim)" stroke-width="1.8"/>
+                    <ellipse cx="47" cy="40" rx="8" ry="5" fill="#FFFFFF" fill-opacity="0.16"/>
+                    <path d="M55 24V87M32 52H78M37 39C44 43 66 43 73 39M38 69C46 74 64 74 72 69" stroke="#22D3EE" stroke-width="0.9" stroke-opacity="0.45"/>
+                    <path d="M40 48H49M61 48H70M55 49V61M46 69C50 73 60 73 64 69" stroke="#A5F3FC" stroke-width="1.7" stroke-linecap="round"/>
+                    <circle class="sas-hud-node" cx="44.5" cy="48" r="2.6" fill="#10B981"/>
+                    <circle class="sas-hud-node" cx="65.5" cy="48" r="2.6" fill="#10B981"/>
+                    <circle class="sas-hud-node" cx="55" cy="61" r="2.6" fill="#22D3EE"/>
+                    <circle class="sas-hud-node" cx="46" cy="69" r="2.2" fill="#60A5FA"/>
+                    <circle class="sas-hud-node" cx="64" cy="69" r="2.2" fill="#60A5FA"/>
+                </svg>
+            </div>
         </div>
         <div class="sas-hud-footer">
-            <span>NEURAL VECTOR 512D</span>
-            <span class="sas-hud-match">READY • 98.4%</span>
+            <span>3D BIOMETRIC MESH</span>
+            <span class="sas-hud-match">LIVE • READY</span>
         </div>
     </div>
     """
+
+
+@st.dialog("📷 Mark Attendance?")
+def _open_mark_attendance_prompt() -> None:
+    """Confirm navigation to the Mark Attendance page when the 3D Live Face icon is tapped."""
+    st.markdown(
+        """
+        <div style="text-align:center; padding: 0.25rem 0 0.65rem 0;">
+            <div style="font-size: 1.05rem; font-weight: 600; color: #F8FAFC;">
+                Ready to Mark Your Attendance?
+            </div>
+            <div style="font-size: 0.88rem; color: #94A3B8; margin-top: 0.35rem;">
+                You will be asked to verify your <strong>Employee ID or Name</strong> before the camera opens.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    confirm_col, cancel_col = st.columns(2)
+    with confirm_col:
+        if st.button("✅ Yes, Mark Attendance", type="primary", width="stretch"):
+            st.switch_page("pages/mark_attendance.py")
+    with cancel_col:
+        if st.button("Cancel", width="stretch"):
+            st.rerun()
+
+
+def render_interactive_3d_face_trigger(key_prefix: str = "dashboard") -> None:
+    """Render the interactive 3D Live Face HUD and prompt to mark attendance on tap/click."""
+    st.markdown(_build_live_scanner_hud(), unsafe_allow_html=True)
+    if st.button(
+        "🤖 Touch 3D Face • Mark Attendance",
+        key=f"{key_prefix}_3d_face_trigger",
+        type="primary",
+        width="stretch",
+        help="Tap to verify your Employee ID and mark attendance",
+    ):
+        _open_mark_attendance_prompt()
 
 
 def render_hero_banner(
