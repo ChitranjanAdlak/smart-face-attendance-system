@@ -11,11 +11,11 @@
       color: #F8FAFC;
     }
     .cam-shell {
-      background: rgba(17, 24, 39, 0.92);
-      border: 1px solid rgba(6, 182, 212, 0.4);
+      background: rgba(17, 24, 39, 0.94);
+      border: 1px solid rgba(6, 182, 212, 0.45);
       border-radius: 14px;
       padding: 12px;
-      box-shadow: 0 8px 28px rgba(2, 6, 23, 0.45);
+      box-shadow: 0 8px 28px rgba(2, 6, 23, 0.48);
     }
     .cam-topbar {
       display: flex;
@@ -46,6 +46,10 @@
       box-shadow: 0 0 8px #10B981;
       animation: pulse 1.2s ease-in-out infinite;
     }
+    .dot.busy {
+      background: #3B82F6;
+      box-shadow: 0 0 8px #3B82F6;
+    }
     .dot.paused {
       background: #F59E0B;
       box-shadow: 0 0 8px #F59E0B;
@@ -60,23 +64,27 @@
       gap: 8px;
       flex-wrap: wrap;
     }
-    button {
+    button, .native-cam-btn {
       border: 1px solid rgba(59, 130, 246, 0.45);
-      background: rgba(30, 41, 59, 0.9);
+      background: rgba(30, 41, 59, 0.92);
       color: #F8FAFC;
       border-radius: 8px;
-      padding: 7px 12px;
+      padding: 8px 12px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      min-height: 36px;
+      min-height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       transition: all 0.18s ease;
     }
-    button:hover {
+    button:hover, .native-cam-btn:hover {
       border-color: #22D3EE;
-      background: rgba(6, 182, 212, 0.18);
+      background: rgba(6, 182, 212, 0.2);
     }
-    button.primary {
+    button.primary, .native-cam-btn.primary {
       background: linear-gradient(135deg, #3B82F6 0%, #06B6D4 100%);
       border: none;
     }
@@ -84,7 +92,7 @@
       position: relative;
       width: 100%;
       aspect-ratio: 4 / 3;
-      max-height: 390px;
+      max-height: 380px;
       background: #0B1120;
       border-radius: 12px;
       overflow: hidden;
@@ -114,8 +122,19 @@
       width: min(54%, 210px);
       aspect-ratio: 1 / 1;
       border-radius: 50%;
-      border: 2px dashed rgba(34, 211, 238, 0.78);
+      border: 2px dashed rgba(34, 211, 238, 0.8);
       box-shadow: 0 0 22px rgba(6, 182, 212, 0.25), inset 0 0 22px rgba(59, 130, 246, 0.18);
+    }
+    .fallback-box {
+      padding: 18px;
+      text-align: center;
+      color: #CBD5E1;
+      font-size: 13px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
     }
     .status-bar {
       margin-top: 10px;
@@ -127,14 +146,8 @@
       gap: 8px;
       flex-wrap: wrap;
     }
-    .error-box {
-      padding: 16px;
-      text-align: center;
-      color: #FCA5A5;
-      font-size: 13px;
-      line-height: 1.5;
-    }
     canvas { display: none; }
+    input[type="file"] { display: none; }
   </style>
 </head>
 <body>
@@ -142,23 +155,31 @@
     <div class="cam-topbar">
       <div class="cam-badge">
         <span id="liveDot" class="dot"></span>
-        <span id="badgeText">LIVE CAMERA ACTIVE</span>
+        <span id="badgeText">LIVE CAMERA READY</span>
       </div>
       <div class="cam-controls">
         <button id="flipBtn" type="button">🔄 Flip Camera</button>
         <button id="captureBtn" class="primary" type="button">📸 Scan Now</button>
       </div>
     </div>
+
     <div class="viewport">
       <video id="video" autoplay playsinline muted></video>
-      <div class="hud-overlay">
+      <div id="hudOverlay" class="hud-overlay">
         <div class="face-ring"></div>
       </div>
-      <div id="errorBox" class="error-box" style="display:none;"></div>
+      <div id="fallbackBox" class="fallback-box" style="display:none;">
+        <div id="fallbackText"></div>
+        <label class="native-cam-btn primary" for="nativeCameraInput">
+          📱 Open Phone Camera
+        </label>
+        <input id="nativeCameraInput" type="file" accept="image/*" capture="user" />
+      </div>
     </div>
+
     <div class="status-bar">
       <span id="statusText">Initializing live camera...</span>
-      <span id="frameInfo" style="color:#67E8F9;font-size:12px;">Auto-scan ready</span>
+      <span id="frameInfo" style="color:#67E8F9;font-size:12px;">Ready</span>
     </div>
   </div>
   <canvas id="canvas"></canvas>
@@ -166,7 +187,10 @@
   <script>
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
-    const errorBox = document.getElementById("errorBox");
+    const hudOverlay = document.getElementById("hudOverlay");
+    const fallbackBox = document.getElementById("fallbackBox");
+    const fallbackText = document.getElementById("fallbackText");
+    const nativeCameraInput = document.getElementById("nativeCameraInput");
     const statusText = document.getElementById("statusText");
     const frameInfo = document.getElementById("frameInfo");
     const liveDot = document.getElementById("liveDot");
@@ -175,10 +199,19 @@
     const captureBtn = document.getElementById("captureBtn");
 
     let stream = null;
-    let timerId = null;
+    let nextTimer = null;
+    let ackTimeout = null;
     let seq = 0;
+    let awaitingAck = false;
     let currentFacing = "user";
-    let config = { active: true, paused: false, intervalMs: 1200, statusText: "" };
+    let useNativeFallback = false;
+    let config = {
+      active: true,
+      paused: false,
+      intervalMs: 850,
+      lastProcessedSeq: -1,
+      statusText: "Look at the camera to mark attendance",
+    };
 
     function postToStreamlit(type, payload) {
       window.parent.postMessage(
@@ -188,14 +221,18 @@
     }
 
     function updateHeight() {
-      const h = document.body.scrollHeight || 460;
+      const h = document.body.scrollHeight || 450;
       postToStreamlit("streamlit:setFrameHeight", { height: h + 8 });
     }
 
     function stopCamera() {
-      if (timerId) {
-        clearInterval(timerId);
-        timerId = null;
+      if (nextTimer) {
+        clearTimeout(nextTimer);
+        nextTimer = null;
+      }
+      if (ackTimeout) {
+        clearTimeout(ackTimeout);
+        ackTimeout = null;
       }
       if (stream) {
         stream.getTracks().forEach((track) => track.stop());
@@ -204,43 +241,77 @@
       video.srcObject = null;
     }
 
-    function emitFrame() {
-      if (!stream || !video.videoWidth || !video.videoHeight) return;
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    function sendImageDataUrl(dataUrl) {
+      if (!dataUrl || awaitingAck) return;
       seq += 1;
-      frameInfo.textContent = `Scan #${seq}`;
+      awaitingAck = true;
+      liveDot.className = "dot busy";
+      badgeText.textContent = "CHECKING FACE...";
+      frameInfo.textContent = `Checking scan #${seq}...`;
+      statusText.textContent = "🔍 Checking your face, please hold steady...";
+
+      if (ackTimeout) clearTimeout(ackTimeout);
+      ackTimeout = setTimeout(() => {
+        awaitingAck = false;
+        scheduleNextScan();
+      }, 15000);
+
       postToStreamlit("streamlit:setComponentValue", {
         value: { image: dataUrl, seq, ts: Date.now() },
         dataType: "json",
       });
     }
 
-    function startTimer() {
-      if (timerId) clearInterval(timerId);
-      if (!config.active || config.paused) return;
-      timerId = setInterval(() => {
-        if (config.active && !config.paused) {
-          emitFrame();
-        }
-      }, Math.max(700, config.intervalMs || 1200));
+    function emitVideoFrame() {
+      if (!stream || !video.videoWidth || !video.videoHeight || awaitingAck || config.paused) return;
+      const maxDim = 800;
+      const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      sendImageDataUrl(dataUrl);
+    }
+
+    function scheduleNextScan() {
+      if (nextTimer) clearTimeout(nextTimer);
+      if (useNativeFallback || !stream || !config.active || config.paused || awaitingAck) return;
+      nextTimer = setTimeout(() => {
+        emitVideoFrame();
+      }, Math.max(600, config.intervalMs || 850));
+    }
+
+    function showNativeFallback(reason) {
+      useNativeFallback = true;
+      stopCamera();
+      video.style.display = "none";
+      hudOverlay.style.display = "none";
+      flipBtn.style.display = "none";
+      captureBtn.style.display = "none";
+      fallbackBox.style.display = "flex";
+      fallbackText.innerHTML =
+        reason +
+        "<br/><strong>Phone HTTP tip:</strong> Tap below to launch your phone camera directly.";
+      badgeText.textContent = "PHONE CAMERA MODE";
+      statusText.textContent = "Tap 'Open Phone Camera' to take & verify a live photo.";
+      updateHeight();
     }
 
     async function startCamera() {
       stopCamera();
-      errorBox.style.display = "none";
+      useNativeFallback = false;
+      fallbackBox.style.display = "none";
       video.style.display = "block";
+      hudOverlay.style.display = "flex";
+      flipBtn.style.display = "inline-flex";
+      captureBtn.style.display = "inline-flex";
       video.classList.toggle("rear", currentFacing === "environment");
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        video.style.display = "none";
-        errorBox.style.display = "block";
-        errorBox.textContent =
-          "Browser camera API is unavailable here (requires HTTPS or localhost). Use Quick Photo or Local Webcam.";
-        updateHeight();
+        showNativeFallback(
+          "Live video stream requires HTTPS or localhost in mobile browsers."
+        );
         return;
       }
 
@@ -255,18 +326,42 @@
         });
         video.srcObject = stream;
         await video.play();
+        liveDot.className = "dot";
+        badgeText.textContent = "LIVE CAMERA ACTIVE";
         statusText.textContent = config.statusText || "Look at the camera to mark attendance";
-        startTimer();
+        frameInfo.textContent = "Auto-scan ready";
+        scheduleNextScan();
       } catch (err) {
-        video.style.display = "none";
-        errorBox.style.display = "block";
-        errorBox.textContent =
-          "Camera could not open: " +
-          (err && err.message ? err.message : "Permission denied or no camera found") +
-          ". Please allow camera permission or switch mode.";
+        showNativeFallback(
+          "Browser live stream unavailable (" +
+            (err && err.message ? err.message : "Permission blocked") +
+            ")."
+        );
       }
       updateHeight();
     }
+
+    nativeCameraInput.addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          awaitingAck = false;
+          sendImageDataUrl(canvas.toDataURL("image/jpeg", 0.88));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = "";
+    });
 
     flipBtn.addEventListener("click", () => {
       currentFacing = currentFacing === "user" ? "environment" : "user";
@@ -274,7 +369,8 @@
     });
 
     captureBtn.addEventListener("click", () => {
-      emitFrame();
+      awaitingAck = false;
+      emitVideoFrame();
     });
 
     window.addEventListener("message", (event) => {
@@ -285,29 +381,39 @@
       const wasActive = config.active;
       config.active = args.active !== false;
       config.paused = Boolean(args.paused);
-      config.intervalMs = Number(args.intervalMs || 1200);
+      config.intervalMs = Number(args.intervalMs || 850);
+      config.lastProcessedSeq = Number(args.lastProcessedSeq ?? -1);
       config.statusText = args.statusText || "Look at the camera to mark attendance";
 
-      if (args.facingMode && !stream) {
+      if (args.facingMode && !stream && !useNativeFallback) {
         currentFacing = args.facingMode;
       }
 
-      statusText.textContent = config.statusText;
-      if (config.paused) {
-        liveDot.classList.add("paused");
-        badgeText.textContent = "VERIFICATION COMPLETE";
-        frameInfo.textContent = "Paused";
-      } else {
-        liveDot.classList.remove("paused");
-        badgeText.textContent = "LIVE CAMERA ACTIVE";
+      if (awaitingAck && (config.lastProcessedSeq >= seq || config.paused)) {
+        awaitingAck = false;
+        if (ackTimeout) {
+          clearTimeout(ackTimeout);
+          ackTimeout = null;
+        }
       }
 
-      if (config.active && !stream) {
+      if (config.paused) {
+        liveDot.className = "dot paused";
+        badgeText.textContent = "VERIFICATION COMPLETE";
+        frameInfo.textContent = "Paused";
+        statusText.textContent = config.statusText;
+      } else if (!awaitingAck) {
+        liveDot.className = "dot";
+        badgeText.textContent = useNativeFallback ? "PHONE CAMERA MODE" : "LIVE CAMERA ACTIVE";
+        statusText.textContent = config.statusText;
+      }
+
+      if (config.active && !stream && !useNativeFallback) {
         startCamera();
       } else if (!config.active && wasActive) {
         stopCamera();
-      } else {
-        startTimer();
+      } else if (!awaitingAck && !config.paused) {
+        scheduleNextScan();
       }
       updateHeight();
     });

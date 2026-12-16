@@ -1,4 +1,4 @@
-"""Browser & mobile live camera Streamlit component using HTML5 getUserMedia."""
+"""Browser & mobile live camera Streamlit component with ack-paced streaming and HTTP mobile fallback."""
 
 from pathlib import Path
 from typing import Optional
@@ -15,13 +15,14 @@ _live_browser_cam_func = components.declare_component(
 def render_live_browser_camera(
     active: bool = True,
     paused: bool = False,
-    interval_ms: int = 1200,
+    interval_ms: int = 850,
+    last_processed_seq: int = -1,
     facing_mode: str = "user",
     status_text: str = "Align your face inside the scanner ring",
     key: str = "live_browser_cam",
 ) -> Optional[dict]:
     """
-    Render a live browser/mobile camera stream that periodically emits frames.
+    Render a live browser/mobile camera stream with Python ack-gated frame pacing.
 
     Returns a dict with `image` (data URL) and `seq` when a new frame is captured,
     or None if no frame has been emitted yet.
@@ -30,6 +31,7 @@ def render_live_browser_camera(
         active=active,
         paused=paused,
         intervalMs=int(interval_ms),
+        lastProcessedSeq=int(last_processed_seq),
         facingMode=facing_mode,
         statusText=status_text,
         key=key,

@@ -13,6 +13,7 @@ from app.services.face_recognition.camera_utils import (
     decode_data_url_safe,
     decode_image_bytes_safe,
     open_camera_with_fallback,
+    prepare_frame_for_recognition,
     read_frame_safe,
     release_camera_safe,
 )
@@ -132,8 +133,22 @@ class TestHardwareAndMobileResilience(unittest.TestCase):
         self.assertIn("@media (max-width: 640px)", _GLOBAL_CSS)
 
         cam_html = PROJECT_ROOT / "ui" / "components" / "live_browser_cam" / "index.html"
+        face_3d_html = PROJECT_ROOT / "ui" / "components" / "face_3d_trigger" / "index.html"
         self.assertTrue(cam_html.exists())
+        self.assertTrue(face_3d_html.exists())
         self.assertTrue((PROJECT_ROOT / "packages.txt").exists())
+
+    def test_prepare_frame_resizes_oversized_and_handles_dark_and_dim_light(self):
+        dark = np.full((120, 120, 3), 5, dtype=np.uint8)
+        _, dark_info = prepare_frame_for_recognition(dark)
+        self.assertEqual(dark_info["lighting_status"], "too_dark")
+
+        rng = np.random.default_rng(42)
+        dim = rng.integers(15, 55, size=(1200, 1600, 3), dtype=np.uint8)
+        processed, dim_info = prepare_frame_for_recognition(dim, max_dim=960)
+        self.assertEqual(max(processed.shape[:2]), 960)
+        self.assertEqual(dim_info["lighting_status"], "dim")
+        self.assertTrue(dim_info["enhanced"])
 
 
 if __name__ == "__main__":

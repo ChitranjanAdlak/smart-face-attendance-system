@@ -23,6 +23,7 @@ from app.services.face_recognition.camera_utils import (
     decode_data_url_safe,
     decode_image_bytes_safe,
     open_camera_with_fallback,
+    prepare_frame_for_recognition,
     read_frame_safe,
     release_camera_safe,
 )
@@ -105,7 +106,7 @@ def _reset_attendance_camera_state() -> None:
     st.session_state.live_browser_last_seq = -1
     st.session_state.live_browser_last_result = None
     st.session_state.live_browser_last_frame = None
-    st.session_state.live_browser_liveness = None
+    st.session_state.live_browser_lighting = None
 
 
 def _init_session_state() -> None:
@@ -118,7 +119,7 @@ def _init_session_state() -> None:
         "live_browser_last_seq": -1,
         "live_browser_last_result": None,
         "live_browser_last_frame": None,
-        "live_browser_liveness": None,
+        "live_browser_lighting": None,
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -492,6 +493,14 @@ else:
                 key=f"mark_attendance_snapshot_{verified_id}",
                 label_visibility="collapsed",
             )
+            mobile_upload = st.file_uploader(
+                "📱 Phone Camera / Upload Fallback (if browser live camera is blocked on HTTP)",
+                type=["jpg", "jpeg", "png"],
+                key=f"mark_attendance_upload_{verified_id}",
+                help="On mobile over local Wi-Fi HTTP, use this to open your phone camera or pick a photo.",
+            )
+
+        active_photo = snapshot if snapshot is not None else mobile_upload
 
         with col_result:
             render_section_header(
@@ -501,44 +510,78 @@ else:
                 accent="success",
             )
 
-            if snapshot is None:
+            if active_photo is None:
                 st.info(
-                    f"Ready for **{verified_name}**. Look directly at the camera and tap 'Take Photo'."
+                    f"Ready for **{verified_name}**. Look directly at the camera and tap 'Take Photo' (or use Phone Camera Fallback below)."
                 )
             else:
-                frame_bgr = decode_image_bytes_safe(snapshot.getvalue())
+                with st.status("🔍 Checking photo & verifying face...", expanded=True) as check_status:
+                    st.write("📸 Photo received — optimizing size and lighting...")
+                    raw_bgr = decode_image_bytes_safe(active_photo.getvalue())
+                    frame_bgr, light_info = prepare_frame_for_recognition(raw_bgr, max_dim=960)
 
-                if frame_bgr is None:
-                    st.error("Unable to read the captured photo. Please try again.")
-                else:
-                    face_engine, engine_err = _safe_get_face_engine()
-                    if face_engine is None:
-                        st.error(f"Face recognition engine unavailable on this hardware: {engine_err}")
-                    else:
-                        session_handled = {}
-                        annotated_rgb, results = recognize_and_annotate(
-                            frame_bgr,
-                            face_engine,
-                            target_employees,
-                            threshold,
-                            auto_mark,
-                            attendance_mode,
-                            session_handled,
-                            liveness_enabled=liveness_enabled,
-                            expected_employee_name=verified_name,
+                    if frame_bgr is None:
+                        check_status.update(label="❌ Could not read photo", state="error")
+                        st.error("Unable to read the captured photo. Please take another photo.")
+                    elif light_info.get("lighting_status") == "too_dark":
+                        check_status.update(label="🌑 Too dark — please retake photo", state="error")
+                        st.warning(
+                            "🌑 **Photo click ho gayi hai, par bahut andhera hai.** Please thodi roshni mein fir se photo lein."
                         )
-
-                        if not results:
-                            st.warning(
-                                "No face detected. Please face the camera in good lighting and try again."
+                        st.image(
+                            cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB),
+                            caption="Captured Photo (Too Dark — Please Retake)",
+                            width="stretch",
+                        )
+                    else:
+                        if light_info.get("enhanced"):
+                            st.write("💡 Dim light detected — auto-enhanced clarity for recognition...")
+                        st.write("🤖 Checking face against employee profile...")
+                        face_engine, engine_err = _safe_get_face_engine()
+                        if face_engine is None:
+                            check_status.update(label="⚠️ Engine unavailable", state="error")
+                            st.error(
+                                f"Face recognition engine unavailable on this hardware: {engine_err}"
                             )
                         else:
-                            _render_verification_outcomes(results, expected_name=verified_name)
-                            display_df = pd.DataFrame(results)[
-                                ["Employee ID", "Employee Name", "Confidence", "Status"]
-                            ]
-                            st.dataframe(display_df, width="stretch", hide_index=True)
-                            st.image(annotated_rgb, caption="Verified Frame", width="stretch")
+                            session_handled = {}
+                            annotated_rgb, results = recognize_and_annotate(
+                                frame_bgr,
+                                face_engine,
+                                target_employees,
+                                threshold,
+                                auto_mark,
+                                attendance_mode,
+                                session_handled,
+                                liveness_enabled=liveness_enabled,
+                                expected_employee_name=verified_name,
+                            )
+
+                            if not results:
+                                check_status.update(
+                                    label="⚠️ Face not detected — please retake photo",
+                                    state="error",
+                                )
+                                st.warning(
+                                    "⚠️ **Photo capture ho gayi hai, par chehra clear samajh nahi aaya** (andhera, blur, ya angle ki wajah se). Please light mein seedha camera dekh kar **fir se photo lein**."
+                                )
+                                st.image(
+                                    annotated_rgb,
+                                    caption="Captured Photo (No Face Detected — Please Retake)",
+                                    width="stretch",
+                                )
+                            else:
+                                any_marked = any(item["Action"] in TERMINAL_ACTIONS for item in results)
+                                check_status.update(
+                                    label="✅ Check complete!" if any_marked else "⚠️ Verification finished",
+                                    state="complete",
+                                )
+                                _render_verification_outcomes(results, expected_name=verified_name)
+                                display_df = pd.DataFrame(results)[
+                                    ["Employee ID", "Employee Name", "Confidence", "Status"]
+                                ]
+                                st.dataframe(display_df, width="stretch", hide_index=True)
+                                st.image(annotated_rgb, caption="Verified Frame", width="stretch")
 
     with tab_live:
         render_camera_panel_header(
@@ -566,7 +609,7 @@ else:
                     st.session_state.live_browser_paused = False
                     st.session_state.live_browser_last_result = None
                     st.session_state.live_browser_last_frame = None
-                    st.session_state.live_browser_liveness = None
+                    st.session_state.live_browser_lighting = None
                     st.rerun()
             with ctrl2:
                 if st.button("🔄 Next Employee", width="stretch"):
@@ -583,7 +626,8 @@ else:
                 cam_payload = render_live_browser_camera(
                     active=True,
                     paused=st.session_state.live_browser_paused,
-                    interval_ms=1200,
+                    interval_ms=850,
+                    last_processed_seq=st.session_state.live_browser_last_seq,
                     facing_mode="user",
                     status_text=status_hint,
                     key=f"live_browser_cam_{verified_id}",
@@ -595,44 +639,53 @@ else:
                 and cam_payload.get("seq", -1) != st.session_state.live_browser_last_seq
                 and not st.session_state.live_browser_paused
             ):
-                st.session_state.live_browser_last_seq = cam_payload.get("seq", -1)
-                frame_bgr = decode_data_url_safe(cam_payload["image"])
-                if frame_bgr is not None:
-                    face_engine, engine_err = _safe_get_face_engine()
-                    if face_engine is None:
-                        st.session_state.live_browser_last_result = [
-                            {
-                                "Employee ID": "-",
-                                "Employee Name": "Hardware Error",
-                                "Confidence": "0%",
-                                "Action": "error",
-                                "Status": "Engine Error",
-                                "Message": engine_err,
-                            }
-                        ]
-                    else:
-                        if st.session_state.live_browser_liveness is None:
-                            st.session_state.live_browser_liveness = MultiFrameLivenessTracker(
-                                min_frames=2
-                            )
-                        live_handled = {}
-                        annotated_rgb, results = recognize_and_annotate(
-                            frame_bgr,
-                            face_engine,
-                            target_employees,
-                            threshold,
-                            auto_mark,
-                            attendance_mode,
-                            live_handled,
-                            liveness_enabled=liveness_enabled,
-                            liveness_tracker=st.session_state.live_browser_liveness,
-                            expected_employee_name=verified_name,
+                new_seq = int(cam_payload.get("seq", -1))
+                st.session_state.live_browser_last_seq = new_seq
+                with st.spinner("🔍 Checking live frame..."):
+                    raw_bgr = decode_data_url_safe(cam_payload["image"])
+                    frame_bgr, light_info = prepare_frame_for_recognition(raw_bgr, max_dim=800)
+                    st.session_state.live_browser_lighting = light_info.get("lighting_status")
+
+                    if frame_bgr is None:
+                        st.session_state.live_browser_last_result = []
+                        st.session_state.live_browser_last_frame = None
+                    elif light_info.get("lighting_status") == "too_dark":
+                        st.session_state.live_browser_last_result = []
+                        st.session_state.live_browser_last_frame = cv2.cvtColor(
+                            frame_bgr, cv2.COLOR_BGR2RGB
                         )
-                        st.session_state.live_browser_last_frame = annotated_rgb
-                        st.session_state.live_browser_last_result = results
-                        if any(item["Action"] in TERMINAL_ACTIONS for item in results):
-                            st.session_state.live_browser_paused = True
-                            st.rerun()
+                    else:
+                        face_engine, engine_err = _safe_get_face_engine()
+                        if face_engine is None:
+                            st.session_state.live_browser_last_result = [
+                                {
+                                    "Employee ID": "-",
+                                    "Employee Name": "Hardware Error",
+                                    "Confidence": "0%",
+                                    "Action": "error",
+                                    "Status": "Engine Error",
+                                    "Message": engine_err,
+                                }
+                            ]
+                        else:
+                            live_handled = {}
+                            annotated_rgb, results = recognize_and_annotate(
+                                frame_bgr,
+                                face_engine,
+                                target_employees,
+                                threshold,
+                                auto_mark,
+                                attendance_mode,
+                                live_handled,
+                                liveness_enabled=liveness_enabled,
+                                liveness_tracker=None,
+                                expected_employee_name=verified_name,
+                            )
+                            st.session_state.live_browser_last_frame = annotated_rgb
+                            st.session_state.live_browser_last_result = results
+                            if any(item["Action"] in TERMINAL_ACTIONS for item in results):
+                                st.session_state.live_browser_paused = True
+                                st.rerun()
 
             with col_live_res:
                 render_section_header(
@@ -644,10 +697,28 @@ else:
                 last_results = st.session_state.live_browser_last_result
                 if last_results is None:
                     st.info(
-                        f"Live browser camera is active for **{verified_name}**. Look at the ring or tap **Scan Now**."
+                        f"Live camera is ready for **{verified_name}**. Look at the ring or tap **Scan Now** (on mobile HTTP, tap **Open Phone Camera**)."
                     )
+                elif st.session_state.live_browser_lighting == "too_dark":
+                    st.warning(
+                        "🌑 **Bahut andhera hai!** Chehra clear nahi dikh raha — please thodi light mein fir se scan karein."
+                    )
+                    if st.session_state.live_browser_last_frame is not None:
+                        st.image(
+                            st.session_state.live_browser_last_frame,
+                            caption="Last Frame (Too Dark)",
+                            width="stretch",
+                        )
                 elif not last_results:
-                    st.warning("No face detected yet. Center your face inside the cyan ring.")
+                    st.warning(
+                        "⚠️ **Frame check hua, par face clear nahi mila.** Thodi roshni mein seedha camera dekh kar fir se try karein."
+                    )
+                    if st.session_state.live_browser_last_frame is not None:
+                        st.image(
+                            st.session_state.live_browser_last_frame,
+                            caption="Last Scanned Frame (Retake Needed)",
+                            width="stretch",
+                        )
                 else:
                     _render_verification_outcomes(last_results, expected_name=verified_name)
                     live_df = pd.DataFrame(last_results)[
@@ -710,8 +781,11 @@ else:
                                     continue
 
                                 consecutive_failures = 0
+                                prepared_bgr, _ = prepare_frame_for_recognition(
+                                    frame_bgr, max_dim=800
+                                )
                                 annotated_rgb, results = recognize_and_annotate(
-                                    frame_bgr,
+                                    prepared_bgr if prepared_bgr is not None else frame_bgr,
                                     face_engine,
                                     target_employees,
                                     threshold,

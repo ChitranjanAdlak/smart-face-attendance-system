@@ -12,7 +12,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.services.face_recognition.camera_utils import decode_image_bytes_safe
+from app.services.face_recognition.camera_utils import (
+    decode_image_bytes_safe,
+    prepare_frame_for_recognition,
+)
 from app.services.face_recognition.employee.employee_service import EmployeeService
 from ui.components import (
     init_page,
@@ -212,7 +215,8 @@ if captured_count < TOTAL_SAMPLES:
             )
 
     if photo is not None:
-        frame = decode_image_bytes_safe(photo.getvalue())
+        raw_frame = decode_image_bytes_safe(photo.getvalue())
+        frame, _ = prepare_frame_for_recognition(raw_frame, max_dim=960)
 
         if frame is None:
             st.session_state.reg_feedback = (

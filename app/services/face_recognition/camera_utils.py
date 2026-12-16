@@ -196,3 +196,57 @@ def decode_data_url_safe(data_url: str) -> Optional[np.ndarray]:
         return decode_image_bytes_safe(raw_bytes)
     except Exception:
         return None
+
+
+def prepare_frame_for_recognition(
+    frame_bgr: np.ndarray,
+    max_dim: int = 960,
+) -> tuple[Optional[np.ndarray], dict]:
+    """
+    Downscale oversized mobile snapshots for fast inference and brighten dim frames.
+
+    Returns (processed_bgr, info_dict) where info_dict contains lighting_status
+    ('too_dark', 'dim', 'good'), mean_luma, and enhanced (bool).
+    """
+    if frame_bgr is None or getattr(frame_bgr, "size", 0) == 0:
+        return None, {"lighting_status": "invalid", "mean_luma": 0.0, "enhanced": False}
+
+    h, w = frame_bgr.shape[:2]
+    longest = max(h, w)
+    working = frame_bgr
+    if max_dim > 0 and longest > max_dim:
+        scale = max_dim / float(longest)
+        new_w = max(1, int(round(w * scale)))
+        new_h = max(1, int(round(h * scale)))
+        working = cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+    lab = cv2.cvtColor(working, cv2.COLOR_BGR2LAB)
+    l_channel, a_channel, b_channel = cv2.split(lab)
+    mean_luma = float(np.mean(l_channel))
+    std_luma = float(np.std(l_channel))
+
+    if mean_luma < 18.0 and std_luma < 10.0:
+        return working, {
+            "lighting_status": "too_dark",
+            "mean_luma": round(mean_luma, 1),
+            "enhanced": False,
+        }
+
+    if mean_luma < 92.0:
+        clahe = cv2.createCLAHE(clipLimit=2.6, tileGridSize=(8, 8))
+        l_enhanced = clahe.apply(l_channel)
+        merged = cv2.merge((l_enhanced, a_channel, b_channel))
+        enhanced_bgr = cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
+        # Gentle brightness lift for dim indoor lighting
+        enhanced_bgr = cv2.convertScaleAbs(enhanced_bgr, alpha=1.12, beta=12)
+        return enhanced_bgr, {
+            "lighting_status": "dim",
+            "mean_luma": round(mean_luma, 1),
+            "enhanced": True,
+        }
+
+    return working, {
+        "lighting_status": "good",
+        "mean_luma": round(mean_luma, 1),
+        "enhanced": False,
+    }

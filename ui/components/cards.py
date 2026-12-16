@@ -155,16 +155,16 @@ def _open_mark_attendance_prompt() -> None:
 
 
 def render_interactive_3d_face_trigger(key_prefix: str = "dashboard") -> None:
-    """Render the interactive 3D Live Face HUD and prompt to mark attendance on tap/click."""
-    st.markdown(_build_live_scanner_hud(), unsafe_allow_html=True)
-    if st.button(
-        "🤖 Touch 3D Face • Mark Attendance",
-        key=f"{key_prefix}_3d_face_trigger",
-        type="primary",
-        width="stretch",
-        help="Tap to verify your Employee ID and mark attendance",
-    ):
-        _open_mark_attendance_prompt()
+    """Render the directly clickable 3D Live Face HUD (no extra button) and open prompt on tap."""
+    from ui.components.face_3d_trigger import render_face_3d_trigger
+
+    payload = render_face_3d_trigger(key=f"{key_prefix}_3d_face_icon")
+    last_click_key = f"{key_prefix}_last_face_click"
+    if isinstance(payload, dict) and payload.get("clickedAt"):
+        clicked_at = payload["clickedAt"]
+        if st.session_state.get(last_click_key) != clicked_at:
+            st.session_state[last_click_key] = clicked_at
+            _open_mark_attendance_prompt()
 
 
 def render_hero_banner(

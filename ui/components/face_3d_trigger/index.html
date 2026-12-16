@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 4px;
+    }
+    @keyframes liveBlink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    @keyframes hudSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes orbit3d {
+      0% { transform: rotateX(68deg) rotateZ(0deg); }
+      100% { transform: rotateX(68deg) rotateZ(360deg); }
+    }
+    @keyframes faceFloat3d {
+      0%, 100% { transform: perspective(680px) rotateY(-13deg) rotateX(6deg) translateY(0px); }
+      50% { transform: perspective(680px) rotateY(13deg) rotateX(-5deg) translateY(-4px); }
+    }
+    @keyframes scanSweep {
+      0% { top: 14%; opacity: 0.25; }
+      50% { top: 82%; opacity: 0.95; }
+      100% { top: 14%; opacity: 0.25; }
+    }
+    @keyframes nodePulse {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+
+    .hud-card {
+      width: 100%;
+      max-width: 320px;
+      margin: 0 auto;
+      background: linear-gradient(155deg, rgba(15, 23, 42, 0.95) 0%, rgba(17, 24, 39, 0.9) 100%);
+      border: 1.5px solid rgba(6, 182, 212, 0.55);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow:
+        0 12px 28px rgba(2, 6, 23, 0.65),
+        0 0 26px rgba(6, 182, 212, 0.24),
+        inset 0 1px 0 rgba(103, 232, 249, 0.24);
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .hud-card:hover {
+      transform: translateY(-2px) scale(1.015);
+      border-color: rgba(34, 211, 238, 0.95);
+      box-shadow:
+        0 16px 34px rgba(2, 6, 23, 0.78),
+        0 0 36px rgba(6, 182, 212, 0.42);
+    }
+    .hud-card:active {
+      transform: scale(0.97);
+    }
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #67E8F9;
+      margin-bottom: 8px;
+    }
+    .hud-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #10B981;
+      box-shadow: 0 0 8px #10B981;
+      animation: liveBlink 1.3s ease-in-out infinite;
+    }
+    .hud-viewport {
+      position: relative;
+      height: 132px;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 42%, rgba(6, 182, 212, 0.24) 0%, rgba(15, 23, 42, 0.96) 76%);
+      border: 1px solid rgba(38, 52, 73, 0.95);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 700px;
+    }
+    .hud-ring {
+      position: absolute;
+      width: 104px;
+      height: 104px;
+      border-radius: 999px;
+      border: 1.5px dashed rgba(6, 182, 212, 0.55);
+      animation: hudSpin 14s linear infinite;
+    }
+    .hud-orbit {
+      position: absolute;
+      width: 122px;
+      height: 122px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(59, 130, 246, 0.6);
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.35);
+      animation: orbit3d 6s linear infinite;
+    }
+    .face-3d-stage {
+      position: relative;
+      z-index: 2;
+      transform-style: preserve-3d;
+      animation: faceFloat3d 4.2s ease-in-out infinite;
+      filter: drop-shadow(0 8px 16px rgba(6, 182, 212, 0.4));
+    }
+    .scanline {
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      height: 2px;
+      z-index: 3;
+      background: linear-gradient(90deg, transparent 0%, #06B6D4 35%, #67E8F9 50%, #06B6D4 65%, transparent 100%);
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.9);
+      animation: scanSweep 2.6s ease-in-out infinite;
+    }
+    .node { animation: nodePulse 1.8s ease-in-out infinite; }
+    .hud-footer {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #94A3B8;
+    }
+    .hud-cta {
+      color: #34D399;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div id="faceCard" class="hud-card" role="button" tabindex="0" aria-label="Touch 3D Face Icon to Mark Attendance">
+    <div class="hud-header">
+      <span class="hud-live"><span class="live-dot"></span>3D LIVE FACE AI</span>
+      <span>TAP ICON</span>
+    </div>
+    <div class="hud-viewport">
+      <div class="hud-ring"></div>
+      <div class="hud-orbit"></div>
+      <div class="scanline"></div>
+      <div class="face-3d-stage">
+        <svg width="108" height="108" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="face3dGlow" cx="38%" cy="32%" r="65%">
+              <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.58"/>
+              <stop offset="52%" stop-color="#06B6D4" stop-opacity="0.24"/>
+              <stop offset="100%" stop-color="#0F172A" stop-opacity="0.92"/>
+            </radialGradient>
+            <linearGradient id="meshRim" x1="20" y1="15" x2="90" y2="95" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#67E8F9"/>
+              <stop offset="50%" stop-color="#3B82F6"/>
+              <stop offset="100%" stop-color="#22D3EE"/>
+            </linearGradient>
+          </defs>
+          <path d="M18 32V20H30M80 20H92V32M92 78V90H80M30 90H18V78" stroke="#3B82F6" stroke-width="2.4" stroke-linecap="round"/>
+          <ellipse cx="55" cy="55" rx="26" ry="32" fill="url(#face3dGlow)" stroke="url(#meshRim)" stroke-width="1.9"/>
+          <ellipse cx="47" cy="40" rx="8" ry="5" fill="#FFFFFF" fill-opacity="0.18"/>
+          <path d="M55 24V87M32 52H78M37 39C44 43 66 43 73 39M38 69C46 74 64 74 72 69" stroke="#22D3EE" stroke-width="0.95" stroke-opacity="0.48"/>
+          <path d="M40 48H49M61 48H70M55 49V61M46 69C50 73 60 73 64 69" stroke="#A5F3FC" stroke-width="1.8" stroke-linecap="round"/>
+          <circle class="node" cx="44.5" cy="48" r="2.7" fill="#10B981"/>
+          <circle class="node" cx="65.5" cy="48" r="2.7" fill="#10B981"/>
+          <circle class="node" cx="55" cy="61" r="2.7" fill="#22D3EE"/>
+          <circle class="node" cx="46" cy="69" r="2.3" fill="#60A5FA"/>
+          <circle class="node" cx="64" cy="69" r="2.3" fill="#60A5FA"/>
+        </svg>
+      </div>
+    </div>
+    <div class="hud-footer">
+      <span>3D BIOMETRIC MESH</span>
+      <span class="hud-cta">👆 MARK ATTENDANCE</span>
+    </div>
+  </div>
+
+  <script>
+    const card = document.getElementById("faceCard");
+
+    function postToStreamlit(type, payload) {
+      window.parent.postMessage(
+        Object.assign({ isStreamlitMessage: true, type }, payload),
+        "*"
+      );
+    }
+
+    function updateHeight() {
+      const h = document.body.scrollHeight || 215;
+      postToStreamlit("streamlit:setFrameHeight", { height: h + 4 });
+    }
+
+    function triggerClick() {
+      postToStreamlit("streamlit:setComponentValue", {
+        value: { clickedAt: Date.now() },
+        dataType: "json",
+      });
+    }
+
+    card.addEventListener("click", triggerClick);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        triggerClick();
+      }
+    });
+
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "streamlit:render") {
+        updateHeight();
+      }
+    });
+
+    postToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+    updateHeight();
+  </script>
+</body>
+</html>
