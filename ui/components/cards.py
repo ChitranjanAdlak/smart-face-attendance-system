@@ -1,20 +1,29 @@
 """Reusable UI card, hero banner, header, sidebar, and formatting components."""
 
 import html
+import math
 from pathlib import Path
+import pandas as pd
 import streamlit as st
 
 from ui.components.icons import get_svg_icon, render_icon_badge
 from ui.components.theme import encode_image_base64
 
 
-def format_time_value(value) -> str:
-    """Format SQL TIME / timedelta values into HH:MM:SS strings."""
+def format_time_value(value, default: str = "") -> str:
+    """Format SQL TIME / timedelta values into HH:MM:SS strings safely (handles None/NaT)."""
     if value is None:
-        return ""
-    if hasattr(value, "seconds"):
-        total_seconds = int(value.total_seconds())
-        hours, remainder = divmod(total_seconds, 3600)
+        return default
+    try:
+        if pd.isna(value):
+            return default
+    except Exception:
+        pass
+    if hasattr(value, "total_seconds"):
+        total_seconds = value.total_seconds()
+        if math.isnan(total_seconds):
+            return default
+        hours, remainder = divmod(int(total_seconds), 3600)
         minutes, seconds = divmod(remainder, 60)
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
     return str(value)

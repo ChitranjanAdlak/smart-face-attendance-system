@@ -295,7 +295,7 @@ if summary_rows:
         if not df_period.empty:
             export_df = df_period.copy()
             export_df["check_out_str"] = export_df["check_out_time"].apply(
-                lambda val: format_time_value(val) if val is not None else "—"
+                lambda val: format_time_value(val, default="—")
             )
             export_logs = export_df[
                 [
@@ -354,7 +354,7 @@ if employees:
         df_emp_hist = pd.DataFrame(emp_history)
         df_emp_hist["attendance_time"] = df_emp_hist["attendance_time"].apply(format_time_value)
         df_emp_hist["check_out_str"] = df_emp_hist["check_out_time"].apply(
-            lambda val: format_time_value(val) if val is not None else "—"
+            lambda val: format_time_value(val, default="—")
         )
         df_emp_hist = df_emp_hist[
             [

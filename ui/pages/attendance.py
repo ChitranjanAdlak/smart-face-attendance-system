@@ -134,7 +134,7 @@ if records:
     df = pd.DataFrame(records)
     df["attendance_time"] = df["attendance_time"].apply(format_time_value)
     df["check_out_str"] = df["check_out_time"].apply(
-        lambda val: format_time_value(val) if val is not None else "—"
+        lambda val: format_time_value(val, default="—")
     )
 
     if search_query.strip():
@@ -202,7 +202,7 @@ with tab_status:
             df_present = pd.DataFrame(today_records)
             df_present["attendance_time"] = df_present["attendance_time"].apply(format_time_value)
             df_present["check_out_str"] = df_present["check_out_time"].apply(
-                lambda val: format_time_value(val) if val is not None else "Active"
+                lambda val: format_time_value(val, default="Active")
             )
             df_present = df_present[
                 ["employee_id", "employee_name", "attendance_time", "check_out_str", "status"]

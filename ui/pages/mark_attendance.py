@@ -762,7 +762,7 @@ if refreshed_today:
     df_today = pd.DataFrame(refreshed_today)
     df_today["attendance_time"] = df_today["attendance_time"].apply(format_time_value)
     df_today["check_out_str"] = df_today["check_out_time"].apply(
-        lambda val: format_time_value(val) if val is not None else "Active"
+        lambda val: format_time_value(val, default="Active")
     )
     df_today = df_today[
         [

@@ -3,6 +3,8 @@
 import unittest
 from datetime import time as dt_time, timedelta
 
+import pandas as pd
+
 from app.services.attendance_service import (
     compute_working_hours,
     compute_working_minutes,
@@ -34,6 +36,8 @@ class TestAttendanceLogic(unittest.TestCase):
     def test_format_time_value(self):
         self.assertEqual(format_time_value(timedelta(hours=9, minutes=5, seconds=3)), "09:05:03")
         self.assertEqual(format_time_value(None), "")
+        self.assertEqual(format_time_value(pd.NaT, default="Active"), "Active")
+        self.assertEqual(format_time_value(float("nan"), default="—"), "—")
 
     def test_admin_login_verification(self):
         self.assertTrue(verify_admin_login("admin", "Admin@2026"))

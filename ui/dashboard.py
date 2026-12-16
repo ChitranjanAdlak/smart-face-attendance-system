@@ -308,7 +308,7 @@ if not df.empty:
         "%Y-%m-%d"
     )
     recent_attendance["check_out_str"] = recent_attendance["check_out_time"].apply(
-        lambda val: format_time_value(val) if val is not None else "Active"
+        lambda val: format_time_value(val, default="Active")
     )
     recent_attendance = recent_attendance[
         [
